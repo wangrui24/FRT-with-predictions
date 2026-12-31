@@ -4,11 +4,24 @@
 
 This repository contains the R code and data for the numerical studies in Sections 6.1 and 6.2. The simulations compare Fisher randomization tests for the weak null of zero average treatment effect under complete randomization.
 
-**You can reproduce Tables 1–3 using R alone.** The synthetic population and both arm-specific predictions are included. Python and access to a language model are unnecessary for the reported analyses.
+## Repository files
+
+| File | Purpose | Used for |
+| --- | --- | --- |
+| [README.md](README.md) | Explains setup, data access, and how to reproduce the results. | All analyses |
+| [functions.R](functions.R) | Defines the data generators, prediction-adjusted randomization tests, and Lin regression with HC0 standard errors. | Tables 1–3 |
+| [simulation_forest_parallel.R](simulation_forest_parallel.R) | Compares unadjusted tests with tests using external linear regression and random forest predictions. | Tables 1–2 |
+| [simulation_synthetic_100.R](simulation_synthetic_100.R) | Repeats treatment assignment for 100 synthetic participants. Select the `original` scenario for the paper. | Table 3 |
+| [dat_synthetic_with_prediction.csv](dat_synthetic_with_prediction.csv) | Contains 400 synthetic profiles, potential outcomes, and frozen predictions. The analysis uses the first 100 rows. | Table 3 |
+| [generate_synthetic_data.py](generate_synthetic_data.py) | Trains two Wasserstein generative adversarial networks on [ACTG175](#download-actg175) to generate synthetic covariates and potential outcomes. | Optional data generation |
+| [prompt.md](prompt.md) | Records the prompt used to predict follow-up CD4 counts under both treatment regimens. | Prediction protocol |
+| [.DS_Store](.DS_Store) | Stores macOS Finder display settings. | No analysis |
+
+**You can reproduce Tables 1–3 using R alone.** The synthetic population and both arm-specific predictions are included. The original ACTG175 trial data are distributed separately through [speff2trial on CRAN](https://cran.r-project.org/package=speff2trial). [Download ACTG175](#download-actg175) only if you want to train the synthetic data generator. The table analyses require neither Python nor access to a language model.
 
 ## Getting started
 
-Run all commands from the **repository root**, the directory containing [functions.R](functions.R) and both simulation scripts.
+Run all commands from the **repository root**, the directory containing both simulation scripts. Before running either script, confirm that `functions.R` is in the same directory. Both scripts source this file.
 
 ### 1. Set the project directory
 
@@ -58,7 +71,7 @@ The scripts create their output directories automatically. The CSV files store r
 
 ### Tables 1 and 2 · External predictions
 
-[simulation_forest_parallel.R](simulation_forest_parallel.R) uses `data_gen_1()` in [functions.R](functions.R) to generate a trial of size 100, 300, or 500 and an external observational sample of size 1,000 for each trial size. Within each scenario, the script fits separate linear regressions and random forests in the two external treatment arms. The trial predictions remain fixed across assignments and permutations.
+[simulation_forest_parallel.R](simulation_forest_parallel.R) uses `data_gen_1()` in `functions.R` to generate a trial of size 100, 300, or 500 and an external observational sample of size 1,000 for each trial size. Within each scenario, the script fits separate linear regressions and random forests in the two external treatment arms. The trial predictions remain fixed across assignments and permutations.
 
 The `prediction` values are `none`, `external_lm`, and `external_rf`. For the unadjusted Neyman row, select `prediction == "none"` and `method == "GB"`. The method `min_GB_CR` corresponds to Minimum. Table 2 combines CR and EIF because their permutation p-values agree in this balanced design.
 
@@ -94,14 +107,34 @@ The repetition-level CSV and RDS files in `simulation_results_2/` include estima
 
 ## Statistical implementation
 
-[functions.R](functions.R) implements the prediction-adjusted tests in `FRT_AIPW()` and the fully interacted Lin regression with HC0 standard errors in `FRT_linear()`.
+`functions.R` implements the prediction-adjusted tests in `FRT_AIPW()` and the fully interacted Lin regression with HC0 standard errors in `FRT_linear()`.
 
 - Calibration uses an intercept and the two arm-specific predictions. The code retains linearly independent columns. Calibrated GB and calibrated CR refit the calibration regressions under each permutation. Calibrated minimum freezes the observed calibration fits and recomputes the smaller standard error under each permutation.
 - Lin's regression excludes `hemo`, `oprior`, and `zprior` because of limited variation. It treats `karnof` as numeric. For rank-deficient fits, QR decomposition identifies redundant columns while retaining the intercept and treatment indicator.
 
 ## Optional synthetic data generation
 
-[generate_synthetic_data.py](generate_synthetic_data.py) uses [ACTG175.csv](ACTG175.csv), drawn from the R package [speff2trial](https://cran.r-project.org/package=speff2trial) (version 1.0.5). It restricts the training sample to zidovudine alone (arm 0) and zidovudine plus didanosine (arm 1). Two Wasserstein generative adversarial networks generate baseline covariates and conditional follow-up CD4 counts. The script uses seed 123 and trains each network for 1,000 epochs on the CPU.
+### Download ACTG175
+
+Skip this step to reproduce Tables 1–3 with the supplied synthetic data. To retrain the generator, obtain the original [ACTG175 dataset](https://cran.r-project.org/web/packages/speff2trial/refman/speff2trial.html#ACTG175) from the [speff2trial package on CRAN](https://cran.r-project.org/package=speff2trial). The study used version 1.0.5.
+
+Run the following code in R from the repository root. It installs the package if needed, checks the dataset dimensions and treatment counts, and writes a local `ACTG175.csv` next to `generate_synthetic_data.py`. This command replaces any existing CSV of that name. Keep the exported file local and exclude it from Git commits.
+
+```r
+if (!requireNamespace("speff2trial", quietly = TRUE)) {
+  install.packages("speff2trial", repos = "https://cloud.r-project.org")
+}
+data("ACTG175", package = "speff2trial")
+stopifnot(nrow(ACTG175) == 2139L, ncol(ACTG175) == 27L,
+          sum(ACTG175$arms %in% c(0, 1)) == 1054L)
+write.csv(ACTG175, "ACTG175.csv", row.names = FALSE)
+```
+
+Keep all 2,139 rows in the exported file in their original order.
+
+### Train the generator
+
+[generate_synthetic_data.py](generate_synthetic_data.py) selects the 1,054 participants assigned to zidovudine alone (arm 0) or zidovudine plus didanosine (arm 1). Two Wasserstein generative adversarial networks generate baseline covariates and conditional follow-up CD4 counts. The script uses seed 123 and trains each network for 1,000 epochs on the CPU.
 
 To run the generator in a Python environment with Git installed, use the following commands.
 
